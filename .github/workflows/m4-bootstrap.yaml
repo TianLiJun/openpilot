@@ -1,0 +1,73 @@
+name: M4 bootstrap
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  m4:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: v1.0
+            base: 8773a6b3f7a92479638e2e97829a10d067f61e27
+            patch: patches/m4-hardware-v1.0.patch
+            branch: m4-v1.0
+            tag: v1.0-m4
+            agnos: "20.8"
+          - version: v0.11.2
+            base: 6939d172e85e3b91f16d90cc8de72e8f938cc196
+            patch: patches/m4-hardware-v0.11.2.patch
+            branch: m4-v0.11.2
+            tag: v0.11.2-m4
+            agnos: "19.9"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create or reuse version branch, apply M4 patch, tag
+        env:
+          VERSION: ${{ matrix.version }}
+          BASE: ${{ matrix.base }}
+          PATCH: ${{ matrix.patch }}
+          BRANCH: ${{ matrix.branch }}
+          TAG: ${{ matrix.tag }}
+          AGNOS: ${{ matrix.agnos }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p /tmp/m4-stage
+          cp "$PATCH" /tmp/m4-stage/m4.patch
+          cp patches/README-M4-section.md /tmp/m4-stage/README-M4-section.md
+          git fetch origin "$BASE" || true
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            git fetch origin "$BRANCH"
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+          else
+            git checkout -b "$BRANCH" "$BASE"
+          fi
+          if [ ! -f mici-tizi-audio-agnos19.sh ]; then
+            git apply --check /tmp/m4-stage/m4.patch
+            git apply /tmp/m4-stage/m4.patch
+          fi
+          if ! grep -q "M4 (mici) 适配说明" README.md; then
+            sed -e "s/__VERSION__/$VERSION/g" -e "s/__AGNOS__/$AGNOS/g" -e "s/__TAG__/$TAG/g" \
+              /tmp/m4-stage/README-M4-section.md >> README.md
+          fi
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "$VERSION: M4 (mici) hardware adaptation"
+          fi
+          git push origin "$BRANCH"
+          if git ls-remote --exit-code --tags origin "$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists, leaving it as is"
+          else
+            git tag "$TAG"
+            git push origin "$TAG"
+          fi
