@@ -56,14 +56,14 @@
   },
   {
     "name": "boot",
-    "url": "https://commadist.azureedge.net/agnosupdate/boot-b9c9b9261fca0cef9e6d9b198fa4b563767e6342afc7a61ab137b2b519260615.img.xz",
-    "hash": "b9c9b9261fca0cef9e6d9b198fa4b563767e6342afc7a61ab137b2b519260615",
-    "hash_raw": "b9c9b9261fca0cef9e6d9b198fa4b563767e6342afc7a61ab137b2b519260615",
-    "size": 46962688,
+    "url": "https://github.com/TianLiJun/agnos-builder/releases/download/agnos-19.9-m4/boot-m4-f370727f710a87136c9b6a64a255eebd10a790ec24d570260f4080002a8f6fdc.img.xz",
+    "hash": "f370727f710a87136c9b6a64a255eebd10a790ec24d570260f4080002a8f6fdc",
+    "hash_raw": "f370727f710a87136c9b6a64a255eebd10a790ec24d570260f4080002a8f6fdc",
+    "size": 47228928,
     "sparse": false,
     "full_check": true,
     "has_ab": true,
-    "ondevice_hash": "3ef4769bb1cc73bfc31f96f073b46af42dcc0bad4ab2dde32d11929745d0cd28"
+    "ondevice_hash": "1e500de743bb330097b610b3af213b927fed0f1221f5f2d26d36bdd944a9dcde"
   },
   {
     "name": "system",
