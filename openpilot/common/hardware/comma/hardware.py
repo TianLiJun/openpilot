@@ -88,8 +88,6 @@ class HardwareComma(HardwareBase):
 
   @cached_property
   def amplifier(self):
-    if self.get_device_type() == "mici":
-      return None
     return Amplifier()
 
   def get_modem_state(self) -> dict:
