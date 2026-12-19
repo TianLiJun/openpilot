@@ -1,0 +1,185 @@
+diff --git a/mici-tizi-audio-agnos19.sh b/mici-tizi-audio-agnos19.sh
+new file mode 100755
+index 0000000000000000000000000000000000000000..aa0ccc7de15b9d80ac9342c8ed637152660c7eb8
+--- /dev/null
++++ b/mici-tizi-audio-agnos19.sh
+@@ -0,0 +1,113 @@
++#!/bin/bash
++set -euo pipefail
++
++if [ "$EUID" -ne 0 ]; then
++  echo "Please run with sudo."
++  exit 1
++fi
++
++root_options=$(findmnt -n -o OPTIONS /)
++case ",$root_options," in
++  *,ro,*)
++    mount -o remount,rw /
++    trap 'sync; mount -o remount,ro /' EXIT
++    ;;
++esac
++
++/usr/local/venv/bin/python - <<'PY'
++from pathlib import Path
++import re
++import shutil
++import subprocess
++from tempfile import TemporaryDirectory
++
++def install(path, updated):
++  if path.read_text() == updated:
++    print(f'Already configured: {path}')
++    return
++  backup = path.with_name(path.name + '.tizi-audio.bak')
++  if not backup.exists():
++    shutil.copy2(path, backup)
++  with TemporaryDirectory(dir=path.parent) as tmpdir:
++    candidate = Path(tmpdir) / path.name
++    shutil.copy2(path, candidate)
++    candidate.write_text(updated)
++    candidate.replace(path)
++  print(f'Updated: {path}; backup: {backup}')
++
++# AGNOS 20.8 initializes audio in boot.sh.
++if Path('/VERSION').read_text().strip() == '20.8':
++  model = Path('/sys/firmware/devicetree/base/model').read_text().strip('\0')
++  if model != 'comma mici':
++    raise SystemExit('This audio adaptation requires a mici device.')
++
++  boot = Path('/usr/comma/boot.sh')
++  boot_text = boot.read_text()
++  old_wait = '''  echo 1 > /sys/kernel/boot_adsp/boot
++
++  # the card registers long before the ADSP is up. it says ONLINE from then on, so only the ADSP's own state says it's up
++'''
++  new_wait = '''  echo 1 > /sys/kernel/boot_adsp/boot
++  wait_subsys adsp
++
++'''
++  old_capture = '''    amixer -D hw:0 -q cset "name='MultiMedia1 Mixer SEC_MI2S_TX'" 1
++'''
++  new_capture = '''    amixer -D hw:0 -q cset "name='MultiMedia1 Mixer SEC_MI2S_TX'" 0
++    amixer -D hw:0 -q cset "name='MultiMedia1 Mixer TERT_MI2S_TX'" 1
++    amixer -D hw:0 -q cset "name='TERT_MI2S_TX Channels'" Two
++'''
++  old_amp = '''  # mici has no amp config, and starting Python to find that out is most of this job
++  grep -q mici /sys/firmware/devicetree/base/model || /usr/local/venv/bin/python /usr/comma/sound/amplifier.py
++
++  # sound is ready, let clients in. opening a PCM before the ADSP is up floods the console with errors
++  wait_subsys adsp
++'''
++  new_amp = '''  if grep -q mici /sys/firmware/devicetree/base/model; then
++    /usr/local/venv/bin/python -c 'import sys; sys.path.insert(0, "/usr/comma/sound"); from amplifier import Amplifier; sys.exit(0 if Amplifier().initialize_configuration("tizi") else 1)'
++  else
++    /usr/local/venv/bin/python /usr/comma/sound/amplifier.py
++  fi
++
++'''
++  for old, new in ((old_wait, new_wait), (old_capture, new_capture), (old_amp, new_amp)):
++    if boot_text.count(old) == 1:
++      boot_text = boot_text.replace(old, new, 1)
++    elif boot_text.count(new) != 1:
++      raise SystemExit('Unrecognized boot.sh; no files changed.')
++  subprocess.run(['bash', '-n'], input=boot_text, text=True, check=True)
++  install(boot, boot_text)
++  raise SystemExit(0)
++
++sound = Path('/usr/comma/sound/sound_init.sh')
++amplifier = Path('/usr/comma/sound/amplifier.py')
++sound_text = sound.read_text()
++amplifier_text = amplifier.read_text()
++
++old_route = '''if grep -q mici /sys/firmware/devicetree/base/model; then
++  /usr/comma/sound/tinymix set "MultiMedia1 Mixer SEC_MI2S_TX" 1
++else
++  /usr/comma/sound/tinymix set "MultiMedia1 Mixer TERT_MI2S_TX" 1
++  /usr/comma/sound/tinymix set "TERT_MI2S_TX Channels" Two
++fi'''
++new_route = '''/usr/comma/sound/tinymix set "MultiMedia1 Mixer TERT_MI2S_TX" 1
++/usr/comma/sound/tinymix set "TERT_MI2S_TX Channels" Two'''
++if sound_text.count(old_route) == 1:
++  sound_text = sound_text.replace(old_route, new_route, 1)
++elif new_route not in sound_text or 'MultiMedia1 Mixer SEC_MI2S_TX' in sound_text:
++  raise SystemExit('Unrecognized sound_init.sh; no files changed.')
++
++model_pattern = r"(?m)^([ \t]*)model = model\.split\('comma '\)\[-1\]$"
++matches = list(re.finditer(model_pattern, amplifier_text))
++if len(matches) != 1:
++  raise SystemExit('Unrecognized amplifier.py; no files changed.')
++match = matches[0]
++model_alias = match.group(1) + 'model = "tizi" if model == "mici" else model'
++if amplifier_text[match.end():].splitlines()[1:2] != [model_alias]:
++  amplifier_text = amplifier_text[:match.end()] + '\n' + model_alias + amplifier_text[match.end():]
++compile(amplifier_text, str(amplifier), 'exec')
++
++install(sound, sound_text)
++install(amplifier, amplifier_text)
++PY
++echo 'Audio configuration installed. Reboot the device to apply it.'
+diff --git a/openpilot/common/hardware/comma/agnos.json b/openpilot/common/hardware/comma/agnos.json
+index e06939c88e3318bbd76cb52af28b70bbe92a8535..c5e0bf62fb7f423c3d44ffa49a0f7153fabe902a 100644
+--- a/openpilot/common/hardware/comma/agnos.json
++++ b/openpilot/common/hardware/comma/agnos.json
+@@ -56,14 +56,14 @@
+   },
+   {
+     "name": "boot",
+-    "url": "https://commadist.azureedge.net/agnosupdate/boot-fcf2f84d9eac25c34262f34abea4415c3d6947f4537b3b7d3f2e2b7e47c785c3.img.xz",
+-    "hash": "fcf2f84d9eac25c34262f34abea4415c3d6947f4537b3b7d3f2e2b7e47c785c3",
+-    "hash_raw": "fcf2f84d9eac25c34262f34abea4415c3d6947f4537b3b7d3f2e2b7e47c785c3",
+-    "size": 44075008,
++    "url": "https://github.com/TianLiJun/agnos-builder/releases/download/agnos-20.8-m4/boot-m4-78f3378cd16ec79ee66af2fe9eaecb4805ec34d583956dad271c6744b9b54e17.img.xz",
++    "hash": "78f3378cd16ec79ee66af2fe9eaecb4805ec34d583956dad271c6744b9b54e17",
++    "hash_raw": "78f3378cd16ec79ee66af2fe9eaecb4805ec34d583956dad271c6744b9b54e17",
++    "size": 44013568,
+     "sparse": false,
+     "full_check": true,
+     "has_ab": true,
+-    "ondevice_hash": "cab7a7502b1e6c99485134f9db1b46faab5f34683ff9a93dc7c0357e18e3455d"
++    "ondevice_hash": "9a3695cf12af2acefc2e5647d9665816eaaf46a697a39bdd438e2ee570573e9c"
+   },
+   {
+     "name": "system",
+diff --git a/openpilot/common/hardware/comma/hardware.py b/openpilot/common/hardware/comma/hardware.py
+index d0d1378b03a3d282cd991f154a9b4707e4ccdddb..112ef46c9ffffb7090f55c224847beb14f2c31a9 100644
+--- a/openpilot/common/hardware/comma/hardware.py
++++ b/openpilot/common/hardware/comma/hardware.py
+@@ -88,8 +88,6 @@ class HardwareComma(HardwareBase):
+ 
+   @cached_property
+   def amplifier(self):
+-    if self.get_device_type() == "mici":
+-      return None
+     return Amplifier()
+ 
+   def get_modem_state(self) -> dict:
+diff --git a/openpilot/common/transformations/camera.py b/openpilot/common/transformations/camera.py
+index 17ac226cdbc6277217fecb5ddb9a87502ad4b76b..2b3c2989ad4b6b65f5178820cd7e81c664853d50 100644
+--- a/openpilot/common/transformations/camera.py
++++ b/openpilot/common/transformations/camera.py
+@@ -47,9 +47,9 @@ class DeviceCameraConfig:
+         yield cam, getattr(self, cam)
+ 
+ _ar_ox_fisheye = CameraConfig(1928, 1208, 567.0)  # focal length probably wrong? magnification is not consistent across frame
+-_os_fisheye = CameraConfig(2688 // 2, 1520 // 2, 567.0 / 4 * 3)
++_os_fisheye = CameraConfig(2688 // 2, 1520 // 2, 520.0 / 4 * 3)
+ _ar_ox_config = DeviceCameraConfig(CameraConfig(1928, 1208, 2648.0), _ar_ox_fisheye, _ar_ox_fisheye)
+-_os_config = DeviceCameraConfig(CameraConfig(2688 // 2, 1520 // 2, 1522.0 * 3 / 4), _os_fisheye, _os_fisheye)
++_os_config = DeviceCameraConfig(CameraConfig(2688 // 2, 1520 // 2, 2666.0 * 3 / 4), _os_fisheye, _os_fisheye)
+ _neo_config = DeviceCameraConfig(CameraConfig(1164, 874, 910.0), CameraConfig(816, 612, 650.0), _NoneCameraConfig())
+ 
+ DEVICE_CAMERAS: dict[tuple[str, str], DeviceCameraConfig] = {
+diff --git a/openpilot/selfdrive/ui/soundd.py b/openpilot/selfdrive/ui/soundd.py
+index 53a8cd1ce255c22bfd76c439b33fa1ed9805c21c..b04d5f1061b641ffbd93ee87de17a333ca057a51 100644
+--- a/openpilot/selfdrive/ui/soundd.py
++++ b/openpilot/selfdrive/ui/soundd.py
+@@ -27,7 +27,7 @@ AMBIENT_DB = 22 # DB where MIN_VOLUME is applied
+ DB_SCALE = 30 # AMBIENT_DB + DB_SCALE is where MAX_VOLUME is applied
+ 
+ VOLUME_BASE = 20
+-if HARDWARE.get_device_type() == "tizi":
++if HARDWARE.get_device_type() in ("tizi", "mici"):
+   AMBIENT_DB = 30
+   VOLUME_BASE = 10
+ 
