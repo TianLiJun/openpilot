@@ -56,18 +56,22 @@ jobs:
             git apply --check /tmp/m4-stage/m4.patch
             git apply /tmp/m4-stage/m4.patch
           fi
-          if ! grep -q "M4 (mici) 适配说明" README.md; then
-            sed -e "s/__VERSION__/$VERSION/g" -e "s/__AGNOS__/$AGNOS/g" -e "s/__TAG__/$TAG/g" \
-              /tmp/m4-stage/README-M4-section.md >> README.md
-          fi
+          sed -e "s/__VERSION__/$VERSION/g" -e "s/__AGNOS__/$AGNOS/g" -e "s/__TAG__/$TAG/g" \
+            /tmp/m4-stage/README-M4-section.md > /tmp/m4-stage/section.md
+          python3 - <<'PY'
+          from pathlib import Path
+          readme = Path('README.md').read_text()
+          marker = '\n---\n\n## M4 (mici) 适配说明'
+          if marker in readme:
+            readme = readme.split(marker)[0].rstrip() + '\n'
+          section = Path('/tmp/m4-stage/section.md').read_text().strip()
+          section = section.removeprefix('---').strip()
+          Path('README.md').write_text(section + '\n\n---\n\n' + readme)
+          PY
           git add -A
           if ! git diff --cached --quiet; then
             git commit -m "$VERSION: M4 (mici) hardware adaptation"
           fi
           git push origin "$BRANCH"
-          if git ls-remote --exit-code --tags origin "$TAG" >/dev/null 2>&1; then
-            echo "Tag $TAG already exists, leaving it as is"
-          else
-            git tag "$TAG"
-            git push origin "$TAG"
-          fi
+          git tag -f "$TAG"
+          git push -f origin "$TAG"
