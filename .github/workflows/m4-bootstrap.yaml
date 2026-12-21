@@ -48,9 +48,9 @@ jobs:
           git fetch origin "$BASE" || true
           if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
             git fetch origin "$BRANCH"
-            git checkout -B "$BRANCH" "origin/$BRANCH"
+            git checkout -f -B "$BRANCH" "origin/$BRANCH"
           else
-            git checkout -b "$BRANCH" "$BASE"
+            git checkout -f -b "$BRANCH" "$BASE"
           fi
           if [ ! -f mici-tizi-audio-agnos19.sh ]; then
             git apply --check /tmp/m4-stage/m4.patch
