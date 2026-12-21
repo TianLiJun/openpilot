@@ -56,7 +56,7 @@
   },
   {
     "name": "boot",
-    "url": "https://github.com/TianLiJun/agnos-builder/releases/download/agnos-20.8-m4/boot-m4-78f3378cd16ec79ee66af2fe9eaecb4805ec34d583956dad271c6744b9b54e17.img.xz",
+    "url": "https://github.com/finnohk/agnos-builder/releases/download/agnos-20.8-m4/boot-m4-78f3378cd16ec79ee66af2fe9eaecb4805ec34d583956dad271c6744b9b54e17.img.xz",
     "hash": "78f3378cd16ec79ee66af2fe9eaecb4805ec34d583956dad271c6744b9b54e17",
     "hash_raw": "78f3378cd16ec79ee66af2fe9eaecb4805ec34d583956dad271c6744b9b54e17",
     "size": 44013568,
