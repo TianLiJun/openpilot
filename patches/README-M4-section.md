@@ -5,7 +5,7 @@
 
 此分支/tag（`__TAG__`）基于官方 openpilot `__VERSION__`，针对 M4/mici 硬件做了以下适配修改，其余代码与官方 `__VERSION__` 一致：
 
-- **AGNOS boot 镜像**：`openpilot/common/hardware/comma/agnos.json` 中 boot 分区改为使用 [TianLiJun/agnos-builder](https://github.com/TianLiJun/agnos-builder) 的 `agnos-__AGNOS__-m4` Release 中的 M4 boot.img（内核包含触摸坐标反转、面板初始化序列、音频 DTS 修改），system 分区仍为官方 AGNOS __AGNOS__ 原版。
+- **AGNOS boot 镜像**：`openpilot/common/hardware/comma/agnos.json` 中 boot 分区改为使用 [finnohk/agnos-builder](https://github.com/finnohk/agnos-builder) 的 `agnos-__AGNOS__-m4` Release 中的 M4 boot.img（内核包含触摸坐标反转、面板初始化序列、音频 DTS 修改），system 分区仍为官方 AGNOS __AGNOS__ 原版。
 - **功放启用**：`openpilot/common/hardware/comma/hardware.py` 中 mici 不再跳过 Amplifier，按 tizi 的功放配置初始化。
 - **音量参数**：`openpilot/selfdrive/ui/soundd.py` 中 mici 使用与 tizi 相同的环境噪声/音量基准。
 - **相机内参**：`openpilot/common/transformations/camera.py` 中 os 相机焦距按 M4 镜头调整（主摄 1522 → 2666，鱼眼 567 → 520，均按原缩放系数）。
